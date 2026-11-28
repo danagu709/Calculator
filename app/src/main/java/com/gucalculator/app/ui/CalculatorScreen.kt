@@ -2,20 +2,19 @@ package com.gucalculator.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -26,115 +25,138 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gucalculator.app.CalculatorAction
 import com.gucalculator.app.CalculatorViewModel
+import com.gucalculator.app.HistoryItem
 
-private val Bg = Color(0xFF030711)
+private val Bg = Color(0xFF020611)
 private val Panel = Color(0xFF081120)
-private val Key = Color(0xFF0B1527)
-private val Blue = Color(0xFF1976FF)
-private val TextPrimary = Color(0xFFE9F2FF)
-private val TextSecondary = Color(0xFF8CA8CC)
+private val Key = Color(0xFF0B1730)
+private val Blue = Color(0xFF1677FF)
+private val TextPrimary = Color(0xFFF5F8FF)
+private val TextSecondary = Color(0xFF9BB1D0)
 
 @Composable
 fun CalculatorScreen(vm: CalculatorViewModel) {
     val state by vm.ui.collectAsState()
+    var showHistory by remember { mutableStateOf(false) }
 
     Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Header()
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compact = maxWidth < 600.dp
+
+            if (compact) {
                 Column(
-                    modifier = Modifier.weight(1.7f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Modifier.fillMaxSize().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
+                    Header(onHistory = { showHistory = !showHistory })
                     Display(state.expression, state.result)
                     ModeBar(state.degrees) { vm.onAction(CalculatorAction.ToggleAngle) }
                     Keypad { vm.onAction(it) }
+
+                    if (showHistory) {
+                        HistoryPanel(
+                            history = state.history,
+                            modifier = Modifier.fillMaxWidth().height(220.dp),
+                            onRestore = { vm.onAction(CalculatorAction.Restore(it)); showHistory = false },
+                            onClear = { vm.onAction(CalculatorAction.ClearHistory) }
+                        )
+                    }
                 }
-                HistoryPanel(
-                    history = state.history,
-                    modifier = Modifier.weight(0.8f),
-                    onRestore = { vm.onAction(CalculatorAction.Restore(it)) },
-                    onClear = { vm.onAction(CalculatorAction.ClearHistory) }
-                )
+            } else {
+                Row(
+                    Modifier.fillMaxSize().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Header(onHistory = {})
+                        Display(state.expression, state.result)
+                        ModeBar(state.degrees) { vm.onAction(CalculatorAction.ToggleAngle) }
+                        Keypad { vm.onAction(it) }
+                    }
+                    HistoryPanel(
+                        state.history,
+                        Modifier.width(270.dp).fillMaxHeight(),
+                        { vm.onAction(CalculatorAction.Restore(it)) },
+                        { vm.onAction(CalculatorAction.ClearHistory) }
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Header() {
+private fun Header(onHistory: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().height(58.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .background(
-                    Brush.linearGradient(listOf(Blue, Color(0xFF64B5FF))),
-                    RoundedCornerShape(12.dp)
-                ),
-            contentAlignment = Alignment.Center
+        // The launcher icon is also shown in-app for a consistent brand.
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = Color(0xFF0A1426)
         ) {
-            Text("G", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Text("G", Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                color = Color(0xFF2D8CFF), fontSize = 25.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.width(12.dp))
-        Text("gucalculator", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(10.dp))
+        Text("gucalculator", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
-        Icon(Icons.Default.Settings, null, tint = TextSecondary)
+        IconButton(onClick = onHistory) {
+            Icon(Icons.Default.History, "История", tint = Blue)
+        }
+        Icon(Icons.Default.Settings, "Настройки", tint = TextSecondary, modifier = Modifier.size(26.dp))
     }
 }
 
 @Composable
 private fun Display(expression: String, result: String) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
+        Modifier.fillMaxWidth()
+            .heightIn(min = 145.dp, max = 185.dp)
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF050A13), Color(0xFF02050A))),
-                RoundedCornerShape(20.dp)
+                Brush.verticalGradient(listOf(Color(0xFF060C17), Color(0xFF02050A))),
+                RoundedCornerShape(18.dp)
             )
-            .padding(20.dp),
-        horizontalAlignment = Alignment.End
+            .padding(16.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             expression.ifBlank { "Введите выражение" },
             color = TextSecondary,
-            fontSize = 22.sp,
-            textAlign = TextAlign.End
+            fontSize = 20.sp,
+            textAlign = TextAlign.End,
+            maxLines = 3,
+            modifier = Modifier.horizontalScroll(rememberScrollState())
         )
-        Spacer(Modifier.height(18.dp))
         Text(
             result,
             color = TextPrimary,
-            fontSize = 48.sp,
+            fontSize = 42.sp,
             fontWeight = FontWeight.Light,
-            textAlign = TextAlign.End
+            maxLines = 1
         )
     }
 }
 
 @Composable
 private fun ModeBar(degrees: Boolean, toggleAngle: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
         ModeChip("Обычный", true)
         ModeChip("Инженерный", false)
         ModeChip("График", false)
         ModeChip("Конвертер", false)
-        Spacer(Modifier.weight(1f))
         FilterChip(
             selected = degrees,
             onClick = toggleAngle,
-            label = { Text(if (degrees) "DEG" else "RAD") },
-            leadingIcon = { Icon(Icons.Default.SwapHoriz, null) }
+            label = { Text(if (degrees) "DEG" else "RAD") }
         )
     }
 }
@@ -142,12 +164,12 @@ private fun ModeBar(degrees: Boolean, toggleAngle: () -> Unit) {
 @Composable
 private fun ModeChip(text: String, selected: Boolean) {
     Surface(
-        color = if (selected) Color(0xFF0C3A8E) else Panel,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.height(42.dp)
+        color = if (selected) Color(0xFF0D4BAF) else Panel,
+        shape = RoundedCornerShape(11.dp),
+        modifier = Modifier.height(40.dp)
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
-            Text(text, color = if (selected) Color.White else TextSecondary)
+        Box(Modifier.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+            Text(text, color = TextPrimary, fontSize = 13.sp)
         }
     }
 }
@@ -156,34 +178,34 @@ private fun ModeChip(text: String, selected: Boolean) {
 private fun Keypad(onAction: (CalculatorAction) -> Unit) {
     val rows = listOf(
         listOf("sin", "cos", "tan", "log", "ln", "π"),
-        listOf("√", "∛", "^", "!", "e", "%"),
+        listOf("√", "∛", "^", "!", "%", "e"),
         listOf("(", ")", "7", "8", "9", "÷"),
         listOf("4", "5", "6", "×", "−", "⌫"),
         listOf("1", "2", "3", "+", "C", "="),
         listOf("0", ".", "±")
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         rows.forEach { row ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 row.forEach { label ->
                     val action = when (label) {
                         "C" -> CalculatorAction.Clear
                         "⌫" -> CalculatorAction.Backspace
                         "=" -> CalculatorAction.Equals
-                        "√" -> CalculatorAction.Input("sqrt(")
-                        "∛" -> CalculatorAction.Input("cbrt(")
+                        "√" -> CalculatorAction.Input("sqrt")
+                        "∛" -> CalculatorAction.Input("cbrt")
+                        "sin", "cos", "tan", "log", "ln" -> CalculatorAction.Input(label)
                         "÷" -> CalculatorAction.Input("/")
                         "×" -> CalculatorAction.Input("*")
                         "−" -> CalculatorAction.Input("-")
                         "±" -> CalculatorAction.Input("-")
-                        "!" -> CalculatorAction.Input("!")
                         else -> CalculatorAction.Input(label)
                     }
-                    KeyButton(label, action, onAction, modifier = Modifier.weight(1f))
+                    KeyButton(label, action, onAction, Modifier.weight(1f))
                 }
             }
         }
@@ -197,58 +219,71 @@ private fun KeyButton(
     onAction: (CalculatorAction) -> Unit,
     modifier: Modifier
 ) {
-    val primary = label == "=" || label == "+"
+    val accent = label == "="
+    val clear = label == "C"
     Button(
         onClick = { onAction(action) },
-        modifier = modifier.height(58.dp),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.height(52.dp),
+        shape = RoundedCornerShape(13.dp),
+        contentPadding = PaddingValues(0.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (primary) Blue else Key,
+            containerColor = when {
+                accent -> Blue
+                clear -> Color(0xFF17253D)
+                else -> Key
+            },
             contentColor = TextPrimary
         )
     ) {
-        Text(label, fontSize = 20.sp)
+        if (label == "⌫") {
+            Icon(
+                Icons.Default.Backspace,
+                contentDescription = "Удалить",
+                tint = TextPrimary,
+                modifier = Modifier.size(21.dp)
+            )
+        } else {
+            Text(
+                label,
+                color = TextPrimary,
+                fontSize = if (label.length > 2) 16.sp else 20.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }
 
 @Composable
 private fun HistoryPanel(
-    history: List<com.gucalculator.app.HistoryItem>,
+    history: List<HistoryItem>,
     modifier: Modifier,
-    onRestore: (com.gucalculator.app.HistoryItem) -> Unit,
+    onRestore: (HistoryItem) -> Unit,
     onClear: () -> Unit
 ) {
     Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .background(Panel, RoundedCornerShape(18.dp))
-            .padding(16.dp)
+        modifier.background(Panel, RoundedCornerShape(17.dp)).padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.History, null, tint = Blue)
-            Spacer(Modifier.width(8.dp))
-            Text("История", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.width(6.dp))
+            Text("История", color = TextPrimary, fontSize = 18.sp)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onClear) {
                 Icon(Icons.Default.Delete, "Очистить", tint = TextSecondary)
             }
         }
-
         if (history.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Пока нет вычислений", color = TextSecondary)
+                Text("Пока нет вычислений", color = TextSecondary, textAlign = TextAlign.Center)
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(history) { item ->
                     Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { onRestore(item) }
-                            .padding(8.dp)
+                        Modifier.fillMaxWidth().clickable { onRestore(item) }.padding(7.dp)
                     ) {
-                        Text(item.expression, color = TextSecondary, fontSize = 15.sp)
-                        Text(item.result, color = TextPrimary, fontSize = 22.sp)
+                        Text(item.expression, color = TextSecondary, fontSize = 13.sp)
+                        Text(item.result, color = TextPrimary, fontSize = 20.sp)
                     }
                 }
             }
